@@ -6,6 +6,14 @@ set(SKEY_MODULES_LOAD_DIR "/usr/lib/modules-load.d" CACHE PATH "modules-load.d i
 # apps/ — app launcher and IM list popup
 install(FILES icons/fcitx-skey.svg
     DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+# The IM entry's icon (skey-im.conf Icon=) uses fcitx5's reverse-DNS name.
+# KIconLoader tries a name's dash-stripped fallbacks in the current theme
+# before inherited ones, so "fcitx-skey" resolved to a theme's own "fcitx"
+# icon (Vivid-Glassy-Dark: Tux) in the tray menu.  No theme ships a
+# generic "org.fcitx.Fcitx5.fcitx" to fall back to.
+install(FILES icons/fcitx-skey.svg
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+    RENAME "org.fcitx.Fcitx5.fcitx-skey.svg")
 # pixmaps/ — last-resort fallback for all DEs, Qt, GTK, KWin.
 # KDE checks pixmaps when the current icon theme lacks an index.theme
 # (e.g. third-party themes like Vivid-Glassy-Dark that don't inherit hicolor).
@@ -41,6 +49,9 @@ if(RSVG_CONVERT)
             DESTINATION "${CMAKE_INSTALL_DATADIR}/pixmaps"
             RENAME "${ICON_NAME}.png")
     endforeach()
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/pixmaps/fcitx-skey.png"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps"
+        RENAME "org.fcitx.Fcitx5.fcitx-skey.png")
     add_custom_target(skey_icons ALL DEPENDS ${SKEY_PNG_OUTPUTS})
 else()
     message(WARNING "rsvg-convert not found — PNG fallback icons will not be generated")

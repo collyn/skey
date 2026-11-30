@@ -1,7 +1,7 @@
 [Addon]
 Name=SKey Vietnamese Input
 Name[vi]=SKey - Bộ gõ Tiếng Việt
-Icon=fcitx-skey
+Icon=org.fcitx.Fcitx5.fcitx-skey
 Category=InputMethod
 Version=0.1.0
 Library=skey

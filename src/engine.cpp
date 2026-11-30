@@ -45,8 +45,10 @@
 #include <dirent.h>
 #include <fstream>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
 #include <unistd.h>
+#include <unordered_map>
 #include <vector>
 
 /// Read the debug flag directly from the user config file.
@@ -2565,6 +2567,22 @@ void SKeyState::refreshRelayApp(bool atBoundary) {
   }
 }
 
+// Program for a Shell app id, read from its .desktop file once per id.
+// The relay's one IC serves every GNOME app, so a per-state slot alone
+// re-read the file on the input thread at every app switch.  Ids whose file
+// is installed later keep the fallback name until fcitx5 restarts, like
+// GnomeFocusWatcher::programFor().
+static std::string programForDesktopId(const std::string &appId) {
+  static std::mutex mutex;
+  static std::unordered_map<std::string, std::string> cache;
+  std::lock_guard<std::mutex> lock(mutex);
+  if (auto it = cache.find(appId); it != cache.end()) return it->second;
+  std::string program = skey::gnome::programForAppId(appId, skey::gnome::readInstalledDesktopFile);
+  if (cache.size() >= 128) cache.clear();
+  cache.emplace(appId, program);
+  return program;
+}
+
 const std::string &SKeyState::appProgram() const {
   const std::string &prog = ic_->program();
   if (relayApp_ == RelayApp::Other && gnomeRelayContext()) return relayProgram_;
@@ -2574,8 +2592,7 @@ const std::string &SKeyState::appProgram() const {
       prog.compare(prog.size() - 8, 8, ".desktop") == 0) {
     if (desktopIdProgramFor_ != prog) {
       desktopIdProgramFor_ = prog;
-      desktopIdProgram_ = skey::gnome::programForAppId(
-          prog, skey::gnome::readInstalledDesktopFile);
+      desktopIdProgram_ = programForDesktopId(prog);
     }
     return desktopIdProgram_;
   }
