@@ -4229,6 +4229,24 @@ struct EnginePerformanceTest {
         state.finishUinputSettle(0, 0);
         check(telegram.commits.size() == 1,
               "without a pre-BS snapshot the settle commits as before");
+
+        // Warp-family terminals (STerm) on Wayland: all-commit routing;
+        // other terminals keep Uinput.
+        const auto autoMode = [&](const char *program) {
+            TestInput input(instance.inputContextManager(), program);
+            input.setFocusGroup(&group);
+            input.setCapabilityFlags(CapabilityFlags(0x72));
+            auto &s = *input.propertyFor(&engine.factory_);
+            s.cachedProgram_ = program;
+            s.cachedIsChromium_ = s.cachedIsGeckoApp_ = s.cachedIsFirefoxBrowser_ = 0;
+            s.cachedIsTerminalApp_ = -1;
+            s.modeCacheValid_ = false;
+            return s.detectAutoMode();
+        };
+        check(autoMode("dev.sterm.STerm") == SKeyOutputMode::SurroundingText,
+              "STerm on Wayland is routed through commits, not raw keys");
+        check(autoMode("org.kde.konsole") == SKeyOutputMode::Uinput,
+              "ordinary terminals keep Uinput");
     }
 
     // The native-delete post-verify may mark an app delete-broken for the

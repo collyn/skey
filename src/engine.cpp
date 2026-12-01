@@ -36,6 +36,7 @@
 #include <fcitx/statusarea.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -1117,6 +1118,21 @@ static bool isTerminalAppName(const std::string &prog) {
     }
   }
   return false;
+}
+
+// Warp-family terminals (Warp, its fork STerm: "dev.sterm.STerm") type into
+// their own editor widget, not a PTY line.  On Wayland its winit IME path
+// turns every text-input `done` into an empty preedit, which leaves the
+// editor's marked-text state armed; raw letter keys mixed with IME commits
+// then lose a letter ("gõ gõ" → "gõ õ", 2026-12-01).  All-commit routing
+// (SurroundingText) never mixes the two and was what Auto had picked for
+// STerm before a mode-cache refresh re-classified it as a terminal.
+static bool isWarpTerminalName(const std::string &prog) {
+  std::string lower;
+  lower.reserve(prog.size());
+  for (unsigned char c : prog) lower.push_back(static_cast<char>(std::tolower(c)));
+  return lower.find("dev.sterm.") != std::string::npos ||
+         lower.find("dev.warp.") != std::string::npos;
 }
 
 // Check a KNOWN pid for Chromium markers: the exe path (or any ppid
@@ -3381,6 +3397,10 @@ SKeyOutputMode SKeyState::detectAutoMode() const {
   // apps with shell children are IDEs with embedded terminals (VS Code,
   // antigravity), not terminals — known Electron terminals (Tabby, Hyper)
   // are already on the name list.
+  if (isWayland() && isWarpTerminalName(appProgram())) {
+    SKEY_DEBUG() << "Auto: Warp-family terminal on Wayland → SurroundingText";
+    return SKeyOutputMode::SurroundingText;
+  }
   if (caps.test(CapabilityFlag::Terminal) ||
       (isTerminalAppCached() &&
        (!isChromiumCached() || isTerminalAppName(appProgram())))) {
