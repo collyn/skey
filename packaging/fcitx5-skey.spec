@@ -190,6 +190,7 @@ fi
 %{_datadir}/fcitx5/addon/skey.conf
 %{_datadir}/fcitx5/inputmethod/skey-im.conf
 %{_datadir}/icons/hicolor/scalable/apps/fcitx-skey.svg
+%{_datadir}/icons/hicolor/scalable/apps/org.fcitx.Fcitx5.fcitx-skey.svg
 %{_datadir}/icons/hicolor/scalable/status/fcitx-skey.svg
 %{_datadir}/icons/breeze/status/*/fcitx-skey.svg
 %{_datadir}/icons/breeze/apps/*/fcitx-skey.svg
@@ -198,6 +199,7 @@ fi
 # 128px PNG fallbacks (rsvg-convert at build time) — renderable without
 # the Qt SVG image plugin.
 %{_datadir}/icons/hicolor/128x128/apps/fcitx-skey*.png
+%{_datadir}/icons/hicolor/128x128/apps/org.fcitx.Fcitx5.fcitx-skey.png
 %{_datadir}/pixmaps/fcitx-skey.*
 %{_datadir}/pixmaps/fcitx-skey*.png
 # Preset icons (v-blue, v-dark, v-light, v-red, vn-flag) — SVG only,

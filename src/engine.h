@@ -521,6 +521,10 @@ private:
     int expectedUinputBackspaces_ = 0;
     int seenUinputBackspaces_ = 0;
     int uinputPendingFinalLen_ = 0; // expected committedLen_ after BS+commit
+    // Wayland Surr fallback: the field's caret when the Backspaces left
+    // (-1 = no usable snapshot).  The settle commit waits while the app's
+    // push still shows it — see finishUinputSettle.
+    int uinputPreBsCursor_ = -1;
     // The composed word the in-flight Uinput replacement should delete —
     // kept for the blind-mode miss repair (see finishUinputSettle).
     std::string uinputDeletedWord_;
