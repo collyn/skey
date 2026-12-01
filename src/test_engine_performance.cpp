@@ -4172,6 +4172,65 @@ struct EnginePerformanceTest {
         }
     }
 
+    // Wayland Surr fallback (Telegram): the settle commit waits while the
+    // app's push still shows the caret the Backspace found — the commit
+    // would otherwise land first and be deleted ("nhất" → "nhât").
+    static void waylandSurrPushWait(Instance &instance) {
+        SKeyEngine engine(&instance, false);
+        engine.config_.outputMode.setValue(SKeyOutputMode::SurroundingText);
+        FocusGroup group("wayland:test", instance.inputContextManager());
+        TestInput telegram(instance.inputContextManager(), "Telegram");
+        telegram.setFocusGroup(&group);
+        telegram.setCapabilityFlags(CapabilityFlags(0x72));
+        auto &state = *telegram.propertyFor(&engine.factory_);
+        state.cachedProgram_ = "Telegram";
+        state.cachedIsChromium_ = state.cachedIsGeckoApp_ = state.cachedIsTerminalApp_ =
+            state.cachedIsFirefoxBrowser_ = 0;
+        state.cachedMode_ = SKeyOutputMode::SurroundingText;
+        state.modeCacheValid_ = true;
+        const auto push = [&](const std::string &text) {
+            const auto length = static_cast<unsigned>(utf8::length(text));
+            telegram.surroundingText().setText(text, length, length);
+        };
+        const auto arm = [&](uint64_t startedAgoUsec) {
+            state.viet_.reset();
+            state.viet_.setRawInput("nhaas");
+            state.uinputDeleting_ = true;
+            state.uinputSettling_ = true;
+            state.expectedUinputBackspaces_ = 0;
+            state.pendingUinputCommit_ = "ấ";
+            state.uinputPendingFinalLen_ = 3;
+            state.uinputPreBsCursor_ = 3;
+            state.uinputSettleStartedAt_ = now(CLOCK_MONOTONIC) - startedAgoUsec;
+        };
+
+        arm(6000);
+        push("nhâ");
+        state.finishUinputSettle(0, 0);
+        check(telegram.commits.empty() && state.uinputDeleting_,
+              "settle holds the commit while the push shows the pre-BS caret");
+        push("nh");
+        state.finishUinputSettle(0, 0);
+        check(telegram.commits.size() == 1 && telegram.commits[0] == "ấ" &&
+                  !state.uinputDeleting_ && state.uinputPreBsCursor_ < 0,
+              "the push showing the deletion releases the commit");
+
+        telegram.commits.clear();
+        arm(20000); // kUinputPushWaitMaxUsec (engine.cpp)
+        push("nhâ");
+        state.finishUinputSettle(0, 0);
+        check(telegram.commits.size() == 1 && telegram.commits[0] == "ấ",
+              "a push that never catches up costs at most the cap");
+
+        telegram.commits.clear();
+        arm(6000);
+        state.uinputPreBsCursor_ = -1;
+        push("nhâ");
+        state.finishUinputSettle(0, 0);
+        check(telegram.commits.size() == 1,
+              "without a pre-BS snapshot the settle commits as before");
+    }
+
     // The native-delete post-verify may mark an app delete-broken for the
     // whole session.  Only evidence about OUR replacement counts: a user
     // edit or a focus change ends the watch, and a browser's empty field
@@ -5278,6 +5337,7 @@ int main(int argc, char **argv) {
         fcitx::EnginePerformanceTest::ideWidgetAutoMode(instance, true);
         fcitx::EnginePerformanceTest::a11yBlindDefinition(instance);
         fcitx::EnginePerformanceTest::surrNativeVerifyEvidence(instance);
+        fcitx::EnginePerformanceTest::waylandSurrPushWait(instance);
     }
     for (int scenario : {0, 1, 2}) {
         fcitx::Instance instance(argc, argv);

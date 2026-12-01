@@ -287,6 +287,9 @@ static constexpr uint64_t kSlowLoopbackCommitDelayFloorUsec = 15000;
 static constexpr uint64_t kUinputSlowModeSleepUsec = 20000;
 static constexpr int kUinputSlowModeVerifyRetries = 3;
 static constexpr uint64_t kUinputSlowModeRetryIntervalUsec = 2000;
+// Wayland Surr fallback: longest extra wait for the app's push to show the
+// forwarded Backspaces applied before the settle commit goes out anyway.
+static constexpr uint64_t kUinputPushWaitMaxUsec = 20000;
 
 // ── AutoDelay (opt-in): per-app round-trip statistics ──────────────────
 // The sleep/deferred formulas read bsRtEwma_, which deactivate() resets to
@@ -4243,6 +4246,7 @@ void SKeyState::activate() {
 
 bool SKeyState::sendBackspaceUinput(int count, uint32_t flags, std::string_view oldWord) {
   uinputDeleteAck_.reset();
+  uinputPreBsCursor_ = -1; // callers that verify by caret set it after this
   if (count < 0) {
     return false;
   }
@@ -4992,6 +4996,29 @@ void SKeyState::finishUinputSettle(int retries, int postMs) {
           return; // the anchor loopback reschedules the settle
       }
     }
+  }
+  // Wayland Surr fallback: wait while the app's latest push still shows
+  // the caret where the Backspaces found it — they have not been applied,
+  // and a commit now would land before them and be deleted.  Any other
+  // caret (deleted, or moved by the user) lets the commit through, as does
+  // the deadline: a push that only lags costs at most the cap.
+  if (uinputPreBsCursor_ >= 0) {
+    const auto &surr = ic_->surroundingText();
+    const uint64_t waited = now(CLOCK_MONOTONIC) - uinputSettleStartedAt_;
+    if (surr.isValid() && surr.cursor() == surr.anchor() &&
+        static_cast<int>(surr.cursor()) == uinputPreBsCursor_ &&
+        waited < kUinputPushWaitMaxUsec) {
+      SKEY_DEBUG() << "Uinput: push still at pre-BS caret " << uinputPreBsCursor_
+                   << ", wait (" << waited / 1000 << "ms)";
+      uinputCommitTimer_ = engine_->instance()->eventLoop().addTimeEvent(
+          CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + kUinputSlowModeRetryIntervalUsec, 1,
+          [this, retries, postMs](EventSourceTime *, uint64_t) {
+            finishUinputSettle(retries, postMs);
+            return true;
+          });
+      return;
+    }
+    uinputPreBsCursor_ = -1;
   }
   if (retries > 0) {
     const auto &surr = ic_->surroundingText();
@@ -8901,6 +8928,21 @@ void SKeyState::surroundingCommit(const std::string &oldComposed,
           pendingUinputCommit_ = addedPart;
           uinputPendingFinalLen_ = newLen;
           uinputDeleting_ = true;
+          // The app's surrounding push is the only evidence on Wayland
+          // that it applied the forwarded Backspaces: the anchor loopback
+          // proves dispatch only.  Telegram/Qt applies text-input commits
+          // synchronously but queues keys, so a busy client took the
+          // commit first and the late BS ate it ("nhất" → "nhât",
+          // 2026-12-01: settle saw the pre-BS caret).
+          {
+            const auto &surr = ic_->surroundingText();
+            uinputPreBsCursor_ =
+                isWayland() && deferForwardCommit && surr.isValid() &&
+                        surr.cursor() == surr.anchor() &&
+                        static_cast<int>(surr.cursor()) >= deleteLen
+                    ? static_cast<int>(surr.cursor())
+                    : -1;
+          }
           // Safety: force-commit if BS events are lost.  Uses the shared
           // armUinputSafetyTimer() so the slow-loopback extension and the
           // late-loopback grace apply here too (Telegram on Wayland can
