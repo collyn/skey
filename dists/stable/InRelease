@@ -4,41 +4,41 @@ Hash: SHA512
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Fri, 20 Nov 2026 06:52:46 +0000
+Date: Wed, 02 Dec 2026 03:04:00 +0000
 Description: Vietnamese SKey input method addon for Fcitx5
 Label: fcitx5-skey
 Origin: fcitx5-skey
 Suite: stable
 MD5Sum:
- 75cdb0ff1cafafcfaf1a0ba5a73e87dd              205 Release
- edda549b38aa5b6e7dcd55b0d9e2583f              695 main/binary-amd64/Packages
- e9bc654abfda92ad88953d074dff365d              486 main/binary-amd64/Packages.gz
+ 4b9bdfa45b79fc2c4e577497770620bc              205 Release
+ 7cc69b14336708a31651f212756f397b              695 main/binary-amd64/Packages
+ 768023fb9850c2655f2a30c11f30f492              484 main/binary-amd64/Packages.gz
 SHA1:
- ee378ed1351700e76e7e78b0bc2ba8079015567d              205 Release
- 8bd5c62e9dad0f8e2175402c1736bf6c2c915599              695 main/binary-amd64/Packages
- 6eda4180700a06f98785c506d3e636eb40183033              486 main/binary-amd64/Packages.gz
+ f8a50cfc2290bd419a276c6c5c4257ec53f4f1e2              205 Release
+ 3a32f835c42bb1c708fed19b5fa5586b84a54ca5              695 main/binary-amd64/Packages
+ 4284211c38c12eb0a875e0dd695ce10d1bcd7065              484 main/binary-amd64/Packages.gz
 SHA256:
- b94f008c7daa20c9294a513df472f733cd63e7e4f9cbf4839da3eaf67b1d9c0e              205 Release
- 73abba2b4bfa976cb652d031f313b48e40072651dfe9d19c6fd20f3fc390bcb8              695 main/binary-amd64/Packages
- 6dea8a4b9d39727620fa029d31259abde6d8fd4dbb9fefa054b63786a521d08c              486 main/binary-amd64/Packages.gz
+ 78695d03de9322de318175b3991638f50f6d59da3c54a4e4068c7cb1d31f267e              205 Release
+ e6ca94a6f122c5bb86c38d38f9ca35a51bb950ff433f3d714100ca6b76b1e44a              695 main/binary-amd64/Packages
+ 3b5c3d2173e432846d28f954dd53a67e4f83ebd023e2abace7a7dc07c361cf76              484 main/binary-amd64/Packages.gz
 SHA512:
- 7beda2750a64e56f136aae2380aeed479a3ff5c434aa9230d4cbc9a012c9830e28ebb03551fc8e1e6736f906177c23e14b11fd98523693c77660dff23e77a81a              205 Release
- 2d6775ed8fb7b63d4c0511e619c3de0f5024bdf17b16523ae65170a99716708a118c36579a79c84170dbab0f0532a246a07c4465c22608f7e9db483da1c2df22              695 main/binary-amd64/Packages
- 041887743d767c7142de0d3e8d0049f25efb353ae34ff5e748cf2a7e620a01320a7d49e1145e7c11d1ecf5d6f363b14b2d10e25e79ee3f9c739c126ea05b6178              486 main/binary-amd64/Packages.gz
+ 1725a9dd94d31baf5f3394e72632bc6c7673f6a3f60771fa3bfc35579625d96c8d6a8128e8713dc5278029669bbca1fb32eb6cc4da829169f91cf5e46f92e0b0              205 Release
+ d2ac6dcd8870ae7c9ac4302992e7bd260ff1b42c60292cbaea959158b72fc9a0b6ff58d685b4ce874f146ae94a629b5457da1ea095294af14553af379a353b45              695 main/binary-amd64/Packages
+ 2dc2da3f63c763e3724dff1aaa863314aac1a80806a8e8331a9eeb0092a21161c94b5c84f554cd945e92b6cf6de78adee6cbbc07a46ca2cd24a0530d23fff2b3              484 main/binary-amd64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQJIBAEBCgAyFiEEV9IGoVl2ekUJmC5+KaCOQ0c97jIFAmr/7j4UHGNvbGx5bjA5
-NEBnbWFpbC5jb20ACgkQKaCOQ0c97jIg9w/+MTIQF548ej1SjZe0LTjzc4XW3Sx4
-jkgCBTbIgVyQE38HZUaEgxWT13S7Ow0vrJ7RIzap3oHLWYHwi5n7Nqf1beRIE2FX
-74fRzGtGQAG0NHsK1RXJYI1QfRi1+6SVgdxRt7Ildvhe3YDzQqZhpMSIEb95inML
-+jr26FTjeUZleSpUQQJ5TPwOrDBlElwbm7K0fkRfRUVA78XEkHdKCRQ8gR1GC5pL
-WbBMWSubeOlzEiNUT5lKhbXEH/2+5Fm67YMYp9jxPWeQIckjtkl8xbsDThD+lE79
-400bLdwuhHnHosWa9AACcy+4ibpOaxIavVm58mMvLxtwIuj4+Vpgb6vON34kjl2F
-nB9rxIXsyIqSrF7UwOaWi2RaWHOOWm0kyoFhZlwrheyVMH9lrieBg5QGcxD5Fzhk
-rKi35fAC8qPREKYNnHM92Fn7Ng+hrKGAXLkFHamFeTWD7yyO8tIfd7JwPdw/MKSQ
-NruEb9S8UnmNpSITIWmm6hcixGnSReT+BQdQa6R4A9sZClk1dSTX6LT85HF2BgnM
-FVD1saacNkdKGE/97plRs5aZunBMo4lKqaVcPGN96l6E6xJ9nRN+vCEAhhX0faDj
-FRYirfHn9ly73p3TjoPt2VDjbumkV/KX8cbns5qZsRN2zQ8mK8UYqUhsIgnUW24F
-cwUvFwfWPE591w4=
-=tEqQ
+iQJIBAEBCgAyFiEEV9IGoVl2ekUJmC5+KaCOQ0c97jIFAmsPiqAUHGNvbGx5bjA5
+NEBnbWFpbC5jb20ACgkQKaCOQ0c97jIGZRAAm3nl/Bry10yp73oBHReQ91N0qwX5
+3brOYS4tI7hxGj2hH/CRfAwk18ovN9NNaq5c96Fi0xZH0+6fU4GvxyPppbymD40n
+Gu9NcRu7P/O+TUh8Jt4JHIXSa1RgLql4ut+31k0BdFnhY/JyIrstvBUKJCFQgDdV
+Dkawjl9L7eEOBWo+xA2jw8qkv7engfKYT0+0AmuwRkJM7ozjGxGFZT8pq3w1D0qm
+G2mffdO/siAhJw0WMszVWBu7V7y/kEJ3uCmu8h4AOU6svYp4+n6kGoaH18xVFeaI
+FKFg36j97Noj2xGw3cMIaDzou+TBv3xv/sTzh/fQqJtMBEwO+C06W53yeTBf4UHO
+grEjxjyg09p6nExag8xH8rDjJ/zQR4PZqtqhNBTb2I3oMlq5/AhQKRMjlRh4z+TC
+9WNT5MBS0yv4ff/syZsPWzoslZAituPNx9TxzbYW+mD4g09/9DoDSD4kzTN68tu3
+8teXtBSCRHffSfgyLOr1ObNhQAyLOkdnGYZNhblOhqWbfbBEo6ENfbm3mxTW7aR2
+/ae9IfAP4GtqQtG1nXh5TTp9sbiU5aDfIRe8b2TXjO6D8C77aLaY1iXWQMr4eSgD
+na67Yy8DSQ7ze0a3FfzPUpQxOCJJLUvcrO/Gq9V58EtEAdQ7vuGhGq5mWkN5Zjsr
+5ZNkGVELBBuSFGE=
+=RuV7
 -----END PGP SIGNATURE-----
