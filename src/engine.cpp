@@ -44,6 +44,7 @@
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <fstream>
 #include <iomanip>
 #include <mutex>
@@ -463,7 +464,8 @@ bool SKeyState::gnomeRelayBrowserUI(bool gecko) const {
 bool SKeyState::addressBarModesAvailable() const {
   // Keep GNOME's existing replacement routing intact: only its mode
   // controls need to recognize the relay's caret signature as well.
-  return inChromiumAddressBar() || inFirefoxAddressBar() || gnomeRelayOmnibox();
+  return inChromiumAddressBar() || inFirefoxAddressBar() || gnomeRelayOmnibox() ||
+         unnamedUrlBrowser() != UnnamedUrlBrowser::None;
 }
 
 bool SKeyState::gnomeRelayOmnibox() const {
@@ -563,6 +565,95 @@ static constexpr size_t maxBufferedUinputKeys = 32;
 FCITX_DEFINE_LOG_CATEGORY(skey_log, "skey");
 #define SKEY_DEBUG() SKeyLogger()
 #define SKEY_INFO() SKeyLogger()
+
+// Browser family of a process by its own executable, then thread name.
+SKeyState::UnnamedUrlBrowser SKeyState::browserFamilyOf(pid_t pid) {
+  using Kind = SKeyState::UnnamedUrlBrowser;
+  const auto family = [](const std::string &name) {
+    if (name.empty()) return Kind::None;
+    if (skey::isChromiumBrowser(name)) return Kind::Chromium;
+    if (skey::isFirefoxBrowser(name)) return Kind::Gecko;
+    return Kind::None;
+  };
+  if (const auto kind = family(skey::processExe(pid)); kind != Kind::None) return kind;
+  std::ifstream commFile("/proc/" + std::to_string(pid) + "/comm");
+  std::string comm;
+  std::getline(commFile, comm);
+  return family(comm);
+}
+
+// Cinnamon Wayland (Mint 27) talks input-method-v2 to Fcitx5 and exposes no
+// toplevel list, so every native Wayland app arrives with an empty program
+// name, Chrome's omnibox included (urlCap=1, app='', 2026-12-26).  The Url
+// cap alone names the field an address bar: right after a browser starts its
+// a11y is still off (Chrome is only poked after the click), and a11y may be
+// disabled altogether.  The family only selects browser-specific handling
+// (Firefox's inline-autofill dismissal); Unknown still gets the address-bar
+// modes.  Electron apps share Chromium's runtime markers but are never a
+// browser by executable name.
+//
+// Scoped to Cinnamon's own input-method-v2 session: every other desktop
+// names its apps (or relays them, see gnomeRelayContext()) and keeps its
+// existing routing untouched.
+SKeyState::UnnamedUrlBrowser SKeyState::unnamedUrlBrowser() const {
+  if (!isWayland() || !ic_->program().empty() ||
+      std::string_view(ic_->frontend()) != "wayland_v2" ||
+      !ic_->capabilityFlags().test(CapabilityFlag::Url))
+    return UnnamedUrlBrowser::None;
+  const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+  if (!desktop || std::string_view(desktop).find("Cinnamon") == std::string_view::npos)
+    return UnnamedUrlBrowser::None;
+  if (const auto *monitor = engine_->a11yMonitor()) {
+    A11yMonitor::FocusIdentity identity;
+    if (monitor->focusIdentity(identity) && identity.processId > 1) {
+      if (identity.processId != unnamedBrowserPid_) {
+        unnamedBrowserPid_ = identity.processId;
+        unnamedBrowserKind_ = browserFamilyOf(identity.processId);
+      }
+      // A non-browser owner is a stale focus left by the previous app.
+      if (unnamedBrowserKind_ != UnnamedUrlBrowser::None) return unnamedBrowserKind_;
+    }
+  }
+  return runningBrowserFamily();
+}
+
+// The user's running browsers, scanned once per focus (activate() re-arms):
+// one family running decides it, none or both stay Unknown.
+SKeyState::UnnamedUrlBrowser SKeyState::runningBrowserFamily() const {
+  if (runningBrowsersScanned_) return runningBrowsers_;
+  runningBrowsersScanned_ = true;
+#ifdef SKEY_TESTING
+  if (runningBrowsersTest_) return runningBrowsers_ = runningBrowsersTest_();
+#endif
+  CostScope cost(&MainThreadCost::proc);
+  const uint64_t scanStart = now(CLOCK_MONOTONIC);
+  bool chromium = false, gecko = false;
+  if (DIR *dir = opendir("/proc")) {
+    const uid_t uid = getuid();
+    while (const dirent *entry = readdir(dir)) {
+      if (!isdigit(static_cast<unsigned char>(entry->d_name[0]))) continue;
+      const pid_t pid = static_cast<pid_t>(atoi(entry->d_name));
+      struct stat st {};
+      if (stat(("/proc/" + std::string(entry->d_name)).c_str(), &st) != 0 ||
+          st.st_uid != uid)
+        continue;
+      // Executable only: readlink is one syscall per process.
+      const auto exe = skey::processExe(pid);
+      if (exe.empty()) continue;
+      if (skey::isChromiumBrowser(exe)) chromium = true;
+      else if (skey::isFirefoxBrowser(exe)) gecko = true;
+      if (chromium && gecko) break;
+    }
+    closedir(dir);
+  }
+  runningBrowsers_ = chromium == gecko ? UnnamedUrlBrowser::Unknown
+                     : chromium       ? UnnamedUrlBrowser::Chromium
+                                      : UnnamedUrlBrowser::Gecko;
+  SKEY_DEBUG() << "AddrBar: unnamed Url field, running browsers chromium=" << chromium
+               << " gecko=" << gecko << " took="
+               << (now(CLOCK_MONOTONIC) - scanStart) / 1000.0 << "ms";
+  return runningBrowsers_;
+}
 
 static bool isFrontendName(const fcitx::InputContext *ic, const char *name) {
   const char *frontend = ic->frontend();
@@ -2727,7 +2818,8 @@ bool SKeyState::x11AddressBarCaret() const {
 
 bool SKeyState::inFirefoxAddressBar() const {
   const bool relayFirefox = gnomeRelayBrowserUI(true);
-  if (!isFirefoxBrowserCached() && !relayFirefox) return false;
+  if (!isFirefoxBrowserCached() && !relayFirefox)
+    return unnamedUrlBrowser() == UnnamedUrlBrowser::Gecko;
   if (ic_->capabilityFlags().test(CapabilityFlag::Url)) return true;
   if (isWayland()) return relayFirefox || waylandBrowserAddressBarCaret();
   auto *monitor = engine_->a11yMonitor();
@@ -2744,6 +2836,7 @@ bool SKeyState::inChromiumAddressBar() const {
   // require a browser. Chromium runtime markers also match Electron apps.
   const bool relayChromium = gnomeRelayBrowserUI(false);
   if (!isChromiumBrowser(appProgram()) && !relayChromium) {
+    if (unnamedUrlBrowser() == UnnamedUrlBrowser::Chromium) return true;
     addrBarUiVerdictAtUsec_ = 0;
     return false;
   }
@@ -3971,6 +4064,7 @@ void SKeyState::activate() {
   // apps — the focused X11 window may have changed.
   appNameAttempted_ = false;
   resolvedProgram_.clear();
+  runningBrowsersScanned_ = false;
   // Fresh focus: re-read GNOME Shell's focused-app verdict.  A word never
   // spans an activation, so the new identity applies immediately.
   // Pending must not inherit the previous focus's name.

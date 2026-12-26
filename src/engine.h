@@ -187,6 +187,18 @@ private:
     bool gnomeRelayBrowserUI(bool gecko) const;
     bool gnomeRelayBrowserFocus(bool gecko, bool webContent) const;
     bool gnomeRelayOmnibox() const;
+    // Wayland frontend without an app id (input-method-v2 on Cinnamon):
+    // a field with the Url cap is a browser address bar, a11y or not.
+    // The browser family comes from the a11y focus owner when it is a
+    // browser, else from the user's running browsers (one scan per focus).
+    enum class UnnamedUrlBrowser : uint8_t { None, Unknown, Chromium, Gecko };
+    UnnamedUrlBrowser unnamedUrlBrowser() const;
+    UnnamedUrlBrowser runningBrowserFamily() const;
+    static UnnamedUrlBrowser browserFamilyOf(pid_t pid);
+    mutable int unnamedBrowserPid_ = -1;
+    mutable UnnamedUrlBrowser unnamedBrowserKind_ = UnnamedUrlBrowser::Unknown;
+    mutable bool runningBrowsersScanned_ = false;
+    mutable UnnamedUrlBrowser runningBrowsers_ = UnnamedUrlBrowser::Unknown;
     /// GNOME Wayland relay context: fcitx5 reports the app behind GNOME
     /// Shell's IBus bridge as "gnome-shell" (or nothing).  Raw program only.
     bool gnomeRelayContext() const;
@@ -490,6 +502,8 @@ private:
     std::function<bool(int, uint32_t, uint32_t)> nativeTestSend_;
     std::function<skey::NativeInjector::Ticket(int, bool, unsigned)> nativeTestSubmit_;
     std::function<skey::NativeInjector::Ticket(int, unsigned)> nativeTestSelect_;
+    // Running-browser scan stand-in: the test host's own browsers vary.
+    std::function<UnnamedUrlBrowser()> runningBrowsersTest_;
 #endif
     // Uinput replacement state
     bool uinputDeleting_ = false;

@@ -91,12 +91,18 @@ static FILE *logFile() {
 // AT-SPI2 bus connection
 // ---------------------------------------------------------------------------
 
+// "transport:key=value[,...]" — the shape of every D-Bus server address.
+static bool isDbusAddress(const char *value) {
+    const char *colon = strchr(value, ':');
+    return colon && colon != value && strchr(colon, '=') && !strchr(value, ' ');
+}
+
 static std::string getAtspiBusAddress() {
     const char *env = getenv("AT_SPI_BUS_ADDRESS");
     if (env && env[0]) return env;
 
     FILE *fp = popen(
-        "xprop -root AT_SPI_BUS 2>/dev/null | cut -d'\"' -f2",
+        "xprop -root AT_SPI_BUS 2>/dev/null | cut -s -d'\"' -f2",
         "r");
     if (fp) {
         char buf[512] = {};
@@ -105,7 +111,13 @@ static std::string getAtspiBusAddress() {
             while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
                 buf[--len] = '\0';
             pclose(fp);
-            if (buf[0]) {
+            // A missing atom prints "AT_SPI_BUS:  no such atom on any
+            // window." with status 0.  Accept only a D-Bus address, else
+            // the monitor joined the session bus and saw no focus events
+            // (Cinnamon Wayland after an fcitx5 restart, 2026-12-26).
+            if (!isDbusAddress(buf)) {
+                if (buf[0]) A11Y_LOG("Ignoring X11 AT_SPI_BUS value: %s", buf);
+            } else {
                 A11Y_LOG("Bus address from X11: %s", buf);
                 return buf;
             }
@@ -149,6 +161,7 @@ static std::string getAtspiBusAddress() {
                                           DBUS_TYPE_INVALID) &&
                     s && s[0]) {
                     std::string addr = s;
+                    A11Y_LOG("Bus address from %s: %s", v.name, s);
                     dbus_message_unref(reply);
                     dbus_error_free(&err);
                     dbus_connection_unref(session);

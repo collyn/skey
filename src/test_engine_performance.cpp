@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <csignal>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <limits>
 #include <fcntl.h>
@@ -3393,6 +3394,109 @@ struct EnginePerformanceTest {
         check(state.gnomeRelayOmnibox(), "relay with a11y blind keeps the thin-caret fallback");
     }
 
+    // Cinnamon Wayland (Mint 27): input-method-v2 gives every app an empty
+    // program name.  Chrome's omnibox still sends Url; the a11y focus owner
+    // (thread name "chrome") identifies the browser, so Auto picks Select.
+    // A non-browser focus owner keeps the old unresolved-app routing.
+    static void unnamedWaylandChromeOmnibox(Instance &instance) {
+        SKeyEngine engine(&instance, false);
+        engine.a11yMonitor_ = std::make_unique<A11yMonitor>();
+        auto &monitor = *engine.a11yMonitor_;
+        int ready[2];
+        check(pipe(ready) == 0, "unnamed omnibox fixture pipe");
+        const pid_t chrome = fork();
+        if (chrome == 0) {
+            prctl(PR_SET_NAME, "chrome");
+            char c = 1;
+            (void)!write(ready[1], &c, 1);
+            pause();
+            _exit(0);
+        }
+        char c = 0;
+        check(chrome > 0 && read(ready[0], &c, 1) == 1, "start unnamed Chrome fixture");
+        close(ready[0]);
+        close(ready[1]);
+        FocusGroup group("wayland:test", instance.inputContextManager());
+        TestInput input(instance.inputContextManager(), "");
+        input.frontendName = "wayland_v2";
+        input.setFocusGroup(&group);
+        input.setCapabilityFlags(CapabilityFlags(0x1072));
+        auto &state = *input.propertyFor(&engine.factory_);
+        state.cachedProgram_ = "";
+        const auto focus = [&](pid_t pid) {
+            monitor.focusBus_ = ":1.36";
+            monitor.focusPath_ = "/omnibox/" + std::to_string(pid);
+            monitor.focusProcessId_ = pid;
+            monitor.focusRole_ = 79;
+            monitor.browserUIFocused_ = true;
+            monitor.focusInWebDoc_ = false;
+            monitor.focusSnapshotUsec_ = now(CLOCK_MONOTONIC);
+            state.modeCacheValid_ = false;
+        };
+        using Kind = SKeyState::UnnamedUrlBrowser;
+        Kind running = Kind::Unknown;
+        // Cinnamon only: the same unnamed Url field elsewhere keeps its routing.
+        for (const char *other : {"", "GNOME", "KDE", "sway"}) {
+            setenv("XDG_CURRENT_DESKTOP", other, 1);
+            state.modeCacheValid_ = false;
+            check(state.unnamedUrlBrowser() == Kind::None,
+                  "unnamed Url field outside Cinnamon is left to existing routing");
+        }
+        setenv("XDG_CURRENT_DESKTOP", "X-Cinnamon", 1);
+        input.frontendName = "wayland";
+        check(state.unnamedUrlBrowser() == Kind::None,
+              "Cinnamon: only its input-method-v2 frontend has unnamed apps");
+        input.frontendName = "wayland_v2";
+        state.runningBrowsersTest_ = [&] { return running; };
+        const auto refocus = [&] { state.runningBrowsersScanned_ = false; state.modeCacheValid_ = false; };
+        engine.config_.outputMode.setValue(SKeyOutputMode::Auto);
+        engine.config_.chromiumAddressBarMode.setValue(SKeyChromiumAddressBarMode::Auto);
+        focus(chrome);
+        check(state.inChromiumAddressBar(), "unnamed Wayland: Url + Chrome focus owner is the omnibox");
+        check(state.effectiveMode() == SKeyOutputMode::Uinput && state.selectTransportActive(),
+              "unnamed Wayland Chrome omnibox: Auto picks the Select transport");
+        input.setCapabilityFlags(CapabilityFlags(0x72));
+        refocus();
+        check(!state.addressBarModesAvailable() && !state.selectTransportActive(),
+              "unnamed Wayland: a page field without Url keeps page routing");
+        input.setCapabilityFlags(CapabilityFlags(0x1072));
+        // Chrome just started: a11y still off, the focus owner is the app
+        // used before (the test binary).  The Url cap alone decides.
+        for (bool monitorPresent : {true, false}) {
+            if (monitorPresent) focus(getpid());
+            else engine.a11yMonitor_.reset();
+            running = Kind::Chromium;
+            refocus();
+            check(state.inChromiumAddressBar() && state.selectTransportActive() &&
+                      state.effectiveMode() == SKeyOutputMode::Uinput,
+                  "unnamed Wayland without a11y: Url + running Chrome is the omnibox (Select)");
+            running = Kind::Gecko;
+            refocus();
+            check(!state.inChromiumAddressBar() && state.inFirefoxAddressBar() &&
+                      state.selectTransportActive(),
+                  "unnamed Wayland without a11y: Url + running Firefox is its URL bar");
+            running = Kind::Unknown;
+            refocus();
+            check(!state.inChromiumAddressBar() && !state.inFirefoxAddressBar() &&
+                      state.addressBarModesAvailable() && state.selectTransportActive(),
+                  "unnamed Wayland without a11y: Url with both browsers still gets Select");
+        }
+        input.setCapabilityFlags(CapabilityFlags(0x72));
+        refocus();
+        check(!state.addressBarModesAvailable(), "unnamed Wayland without a11y: no Url, no address bar");
+        TestInput named(instance.inputContextManager(), "telegram-desktop");
+        named.frontendName = "wayland_v2";
+        named.setFocusGroup(&group);
+        named.setCapabilityFlags(CapabilityFlags(0x1072));
+        auto &namedState = *named.propertyFor(&engine.factory_);
+        namedState.cachedProgram_ = "telegram-desktop";
+        check(!namedState.addressBarModesAvailable(), "a named non-browser with Url is not an address bar");
+        kill(chrome, SIGKILL);
+        waitpid(chrome, nullptr, 0);
+        unsetenv("XDG_CURRENT_DESKTOP");
+        std::cout << "Unnamed Wayland Chrome omnibox: checks passed\n";
+    }
+
     // GNOME Shell names the relayed app (GnomeFocusWatcher): a named
     // non-browser must never inherit a stale browser a11y verdict (Telegram
     // snap got Select from Chrome's omnibox focus), browsers keep the relay
@@ -5388,6 +5492,7 @@ int main(int argc, char **argv) {
     {
         fcitx::Instance instance(argc, argv);
         fcitx::EnginePerformanceTest::gnomeRelayAddressBar(instance);
+        fcitx::EnginePerformanceTest::unnamedWaylandChromeOmnibox(instance);
         fcitx::EnginePerformanceTest::gnomeRelayNamedApp(instance);
     }
     {
