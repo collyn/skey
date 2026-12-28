@@ -3556,6 +3556,49 @@ struct EnginePerformanceTest {
         state.resetForCellChange();
     }
 
+    // Telegram (KDE Wayland) never reported a Ctrl+A selection over several
+    // lines: anchor == cursor, and the native one-char delete only collapsed
+    // it.  A keyboard selection hands the next idle Backspace to the app.
+    static void selectionKeyBackspace(Instance &instance, const Key &selector, bool expectPass) {
+        SKeyEngine engine(&instance, false);
+        FocusGroup group("wayland:test", instance.inputContextManager());
+        TestInput input(instance.inputContextManager(), "telegram-desktop");
+        input.frontendName = "wayland";
+        input.setFocusGroup(&group);
+        input.setCapabilityFlags(CapabilityFlag::SurroundingText);
+        auto &state = *input.propertyFor(&engine.factory_);
+        state.cachedProgram_ = "telegram-desktop";
+        state.cachedIsChromium_ = state.cachedIsGeckoApp_ = state.cachedIsTerminalApp_ = 0;
+        state.cachedMode_ = SKeyOutputMode::SurroundingText;
+        state.modeCacheValid_ = true;
+        state.viet_.setRawInput("casc");
+        state.committedLen_ = 3;
+        input.surroundingText().setText("các", 3, 3);
+        KeyEvent select(&input, selector);
+        state.keyEvent(select);
+        KeyEvent release(&input, selector, true);
+        state.keyEvent(release);
+        input.deletions = 0;
+        KeyEvent bs(&input, Key(FcitxKey_BackSpace));
+        state.keyEvent(bs);
+        if (expectPass) {
+            check(!bs.accepted() && input.deletions == 0 && input.forwarded.empty(),
+                  "selection key: the idle Backspace reaches the app as the original key");
+            // Only the next Backspace: a second one follows the usual route.
+            KeyEvent bsRelease(&input, Key(FcitxKey_BackSpace), true);
+            state.keyEvent(bsRelease);
+            input.surroundingText().setText("ab", 2, 2);
+            KeyEvent again(&input, Key(FcitxKey_BackSpace));
+            state.keyEvent(again);
+            check(again.accepted() && input.deletions == 1,
+                  "selection key: later Backspaces use the native delete again");
+        } else {
+            check(bs.accepted() && input.deletions == 1,
+                  "non-selection key: the idle Backspace keeps the native delete");
+        }
+        state.resetForCellChange();
+    }
+
     // GNOME Shell names the relayed app (GnomeFocusWatcher): a named
     // non-browser must never inherit a stale browser a11y verdict (Telegram
     // snap got Select from Chrome's omnibox focus), browsers keep the relay
@@ -5555,6 +5598,12 @@ int main(int argc, char **argv) {
         for (const char *frontend : {"wayland", "wayland_v2", "dbus", "ibus"})
             fcitx::EnginePerformanceTest::heldBackspaceRepeat(instance, true, frontend);
         fcitx::EnginePerformanceTest::heldBackspaceRepeat(instance, false, "dbus");
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_a, fcitx::KeyState::Ctrl), true);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_Up, fcitx::KeyState::Shift), true);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(
+            instance, fcitx::Key(FcitxKey_Left, fcitx::KeyStates({fcitx::KeyState::Ctrl, fcitx::KeyState::Shift})), true);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_Left), false);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_c, fcitx::KeyState::Ctrl), false);
         fcitx::EnginePerformanceTest::gnomeRelayNamedApp(instance);
     }
     {

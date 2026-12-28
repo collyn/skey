@@ -188,6 +188,9 @@ private:
     bool gnomeRelayBrowserFocus(bool gecko, bool webContent) const;
     bool gnomeRelayOmnibox() const;
     void deliverHeldBackspaceRepeat(KeyEvent &keyEvent);
+    void noteAppSelectionKey(const KeyEvent &keyEvent);
+    // The last key built an app-side selection (Ctrl+A, Shift+navigation).
+    bool appSelectionKey_ = false;
     // The physical Backspace press now held down was consumed (Wayland).
     bool heldBackspaceConsumed_ = false;
     // Wayland frontend without an app id (input-method-v2 on Cinnamon):

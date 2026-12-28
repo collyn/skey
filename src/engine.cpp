@@ -4066,6 +4066,7 @@ void SKeyState::activate() {
   resolvedProgram_.clear();
   runningBrowsersScanned_ = false;
   heldBackspaceConsumed_ = false;
+  appSelectionKey_ = false;
   // Fresh focus: re-read GNOME Shell's focused-app verdict.  A word never
   // spans an activation, so the new identity applies immediately.
   // Pending must not inherit the previous focus's name.
@@ -5969,6 +5970,28 @@ void SKeyState::resetForCellChange() {
   addrBarGuardArmedUsec_ = 0;
 }
 
+// Select-all and Shift+navigation build a selection the app may never report:
+// Telegram (Qt, KDE Wayland) kept anchor == cursor after Ctrl+A over several
+// lines, so the idle Backspace took deleteSurroundingText(-1, 1), which only
+// collapsed the selection — nothing was deleted (2026-12-28).
+void SKeyState::noteAppSelectionKey(const KeyEvent &keyEvent) {
+  if (keyEvent.isRelease() || !isWayland()) return;
+  const Key &key = keyEvent.key();
+  const auto sym = key.sym();
+  const auto mods = key.states() & KeyStates({KeyState::Ctrl, KeyState::Shift, KeyState::Alt,
+                                              KeyState::Super});
+  if (sym == FcitxKey_Shift_L || sym == FcitxKey_Shift_R || sym == FcitxKey_Control_L ||
+      sym == FcitxKey_Control_R)
+    return; // modifiers alone keep the verdict
+  const bool selectAll = mods == KeyStates(KeyState::Ctrl) && (sym == FcitxKey_a || sym == FcitxKey_A);
+  const bool navigation = sym == FcitxKey_Left || sym == FcitxKey_Right || sym == FcitxKey_Up ||
+                          sym == FcitxKey_Down || sym == FcitxKey_Home || sym == FcitxKey_End ||
+                          sym == FcitxKey_Page_Up || sym == FcitxKey_Page_Down;
+  const bool shiftSelect = navigation && mods.test(KeyState::Shift) &&
+                           !(mods & KeyStates({KeyState::Alt, KeyState::Super}));
+  appSelectionKey_ = selectAll || shiftSelect;
+}
+
 // KWin 6.6 repeats a held key itself (wl_keyboard REPEATED) when the focused
 // client accepts compositor repetition, and the seat drops a REPEATED key it
 // never saw pressed.  When skey consumed the press (Backspace deleting the
@@ -6012,6 +6035,7 @@ void SKeyState::keyEvent(KeyEvent &keyEvent) {
   // A consumed Telex trigger must not turn into raw text when handed back.
   auto remember = [&](SKeyState *) {
     deliverHeldBackspaceRepeat(keyEvent);
+    noteAppSelectionKey(keyEvent);
     // Finish engine bookkeeping before forwarding unconsumed terminal text.
     // Raw keyboard delivery could otherwise overtake a preceding IM commit.
     if (terminalTextForward && !keyEvent.accepted() && !keyEvent.isRelease() &&
@@ -6796,6 +6820,17 @@ void SKeyState::keyEvent(KeyEvent &keyEvent) {
       sepAlreadyDeleted_ = false;
       uinputKeyForwarded_ = true;
       SKEY_DEBUG() << "SurrBS: idle BS passthrough (app selection, frontend=" << ic_->frontend() << ")";
+      return;
+    }
+    // A selection made by the keyboard belongs to the app: its snapshot may
+    // not show it, and a native one-char delete only collapses it.  Let the
+    // original key delete it (see noteAppSelectionKey).
+    if (isWayland() && appSelectionKey_) {
+      committedLen_ = 0;
+      clearLastWord();
+      reclaimReady_ = false;
+      sepAlreadyDeleted_ = false;
+      SKEY_DEBUG() << "SurrBS: idle BS after selection key, pass the key to the app";
       return;
     }
     // The compositor's IBus relay takes the user's own Backspace (the
