@@ -187,6 +187,9 @@ private:
     bool gnomeRelayBrowserUI(bool gecko) const;
     bool gnomeRelayBrowserFocus(bool gecko, bool webContent) const;
     bool gnomeRelayOmnibox() const;
+    void deliverHeldBackspaceRepeat(KeyEvent &keyEvent);
+    // The physical Backspace press now held down was consumed (Wayland).
+    bool heldBackspaceConsumed_ = false;
     // Wayland frontend without an app id (input-method-v2 on Cinnamon):
     // a field with the Url cap is a browser address bar, a11y or not.
     // The browser family comes from the a11y focus owner when it is a

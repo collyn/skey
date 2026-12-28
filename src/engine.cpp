@@ -4065,6 +4065,7 @@ void SKeyState::activate() {
   appNameAttempted_ = false;
   resolvedProgram_.clear();
   runningBrowsersScanned_ = false;
+  heldBackspaceConsumed_ = false;
   // Fresh focus: re-read GNOME Shell's focused-app verdict.  A word never
   // spans an activation, so the new identity applies immediately.
   // Pending must not inherit the previous focus's name.
@@ -5968,6 +5969,32 @@ void SKeyState::resetForCellChange() {
   addrBarGuardArmedUsec_ = 0;
 }
 
+// KWin 6.6 repeats a held key itself (wl_keyboard REPEATED) when the focused
+// client accepts compositor repetition, and the seat drops a REPEATED key it
+// never saw pressed.  When skey consumed the press (Backspace deleting the
+// composing word), every repeat it later leaves to the app vanished: holding
+// Backspace in Telegram stopped at the start of the line (KDE Wayland,
+// 2026-12-27).  Deliver such a repeat as a full synthetic press instead.
+// Only the input-method-v1 frontend ("wayland", KWin) relays keys through the
+// compositor's seat; im-module clients (dbus) handle a passed key themselves.
+void SKeyState::deliverHeldBackspaceRepeat(KeyEvent &keyEvent) {
+  if (!keyEvent.key().check(FcitxKey_BackSpace) || !isWayland() ||
+      std::string_view(ic_->frontend()) != "wayland")
+    return;
+  if (keyEvent.isRelease()) {
+    heldBackspaceConsumed_ = false;
+    return;
+  }
+  if (!keyEvent.rawKey().states().test(KeyState::Repeat)) {
+    heldBackspaceConsumed_ = keyEvent.accepted();
+    return;
+  }
+  if (!heldBackspaceConsumed_ || keyEvent.accepted()) return;
+  ic_->forwardKey(Key(FcitxKey_BackSpace));
+  keyEvent.filterAndAccept();
+  SKEY_DEBUG() << "HeldBS: press was consumed, forward the repeat";
+}
+
 void SKeyState::keyEvent(KeyEvent &keyEvent) {
   // The shell can name the app after its field got focus: pick the late
   // name up, switching identity only between words.
@@ -5984,6 +6011,7 @@ void SKeyState::keyEvent(KeyEvent &keyEvent) {
   // Store the final disposition, including keys queued for ordered replay.
   // A consumed Telex trigger must not turn into raw text when handed back.
   auto remember = [&](SKeyState *) {
+    deliverHeldBackspaceRepeat(keyEvent);
     // Finish engine bookkeeping before forwarding unconsumed terminal text.
     // Raw keyboard delivery could otherwise overtake a preceding IM commit.
     if (terminalTextForward && !keyEvent.accepted() && !keyEvent.isRelease() &&

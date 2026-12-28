@@ -3497,6 +3497,65 @@ struct EnginePerformanceTest {
         std::cout << "Unnamed Wayland Chrome omnibox: checks passed\n";
     }
 
+    // KWin repeats a held key itself and drops a REPEATED key whose press
+    // it never saw: once Backspace consumed the composing word, the repeats
+    // skey left to the app never deleted the line break (Telegram, KDE
+    // Wayland, 2026-12-27).
+    // frontend: "wayland" (input-method-v1, the KWin repro), or an im-module
+    // / other compositor frontend whose passed-through repeats already work.
+    static void heldBackspaceRepeat(Instance &instance, bool waylandDisplay,
+                                    const std::string &frontend) {
+        const bool wayland = waylandDisplay && frontend == "wayland";
+        SKeyEngine engine(&instance, false);
+        FocusGroup group(waylandDisplay ? "wayland:test" : "x11:test", instance.inputContextManager());
+        TestInput input(instance.inputContextManager(), "telegram-desktop");
+        input.frontendName = frontend;
+        input.setFocusGroup(&group);
+        input.setCapabilityFlags(CapabilityFlag::SurroundingText);
+        auto &state = *input.propertyFor(&engine.factory_);
+        state.cachedProgram_ = "telegram-desktop";
+        state.cachedIsChromium_ = state.cachedIsGeckoApp_ = state.cachedIsTerminalApp_ = 0;
+        state.cachedMode_ = SKeyOutputMode::SurroundingText;
+        state.modeCacheValid_ = true;
+        const Key repeat(FcitxKey_BackSpace, KeyStates(KeyState::Repeat));
+        // Hold Backspace over the composing "b", then into the line break.
+        state.viet_.setRawInput("b");
+        state.committedLen_ = 1;
+        input.surroundingText().setText("b", 1, 1);
+        KeyEvent press(&input, Key(FcitxKey_BackSpace));
+        state.keyEvent(press);
+        check(press.accepted() && state.viet_.getRawInput().empty(),
+              "held Backspace: the press deletes the composing word");
+        input.surroundingText().setText("", 0, 0);
+        input.forwarded.clear();
+        KeyEvent held(&input, repeat);
+        state.keyEvent(held);
+        if (wayland) {
+            check(held.accepted() && input.forwarded.size() == 1 &&
+                      input.forwarded[0].key.check(FcitxKey_BackSpace) && !input.forwarded[0].release,
+                  "held Backspace: a repeat after a consumed press reaches the app as a full key");
+        } else if (!waylandDisplay) {
+            check(input.forwarded.size() == 1,
+                  "held Backspace: X11 keeps its own single forwarded Backspace");
+        } else {
+            check(!held.accepted() && input.forwarded.empty(),
+                  "held Backspace: other Wayland frontends leave the repeat to the app");
+        }
+        KeyEvent release(&input, Key(FcitxKey_BackSpace), true);
+        state.keyEvent(release);
+        // A press the app received keeps its own repeats.
+        input.forwarded.clear();
+        KeyEvent idle(&input, Key(FcitxKey_BackSpace));
+        state.keyEvent(idle);
+        KeyEvent idleHeld(&input, repeat);
+        state.keyEvent(idleHeld);
+        if (wayland) {
+            check(!idle.accepted() && !idleHeld.accepted() && input.forwarded.empty(),
+                  "held Backspace: repeats of a delivered press pass through untouched");
+        }
+        state.resetForCellChange();
+    }
+
     // GNOME Shell names the relayed app (GnomeFocusWatcher): a named
     // non-browser must never inherit a stale browser a11y verdict (Telegram
     // snap got Select from Chrome's omnibox focus), browsers keep the relay
@@ -5493,6 +5552,9 @@ int main(int argc, char **argv) {
         fcitx::Instance instance(argc, argv);
         fcitx::EnginePerformanceTest::gnomeRelayAddressBar(instance);
         fcitx::EnginePerformanceTest::unnamedWaylandChromeOmnibox(instance);
+        for (const char *frontend : {"wayland", "wayland_v2", "dbus", "ibus"})
+            fcitx::EnginePerformanceTest::heldBackspaceRepeat(instance, true, frontend);
+        fcitx::EnginePerformanceTest::heldBackspaceRepeat(instance, false, "dbus");
         fcitx::EnginePerformanceTest::gnomeRelayNamedApp(instance);
     }
     {
