@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <csignal>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <limits>
 #include <fcntl.h>
@@ -3393,6 +3394,211 @@ struct EnginePerformanceTest {
         check(state.gnomeRelayOmnibox(), "relay with a11y blind keeps the thin-caret fallback");
     }
 
+    // Cinnamon Wayland (Mint 27): input-method-v2 gives every app an empty
+    // program name.  Chrome's omnibox still sends Url; the a11y focus owner
+    // (thread name "chrome") identifies the browser, so Auto picks Select.
+    // A non-browser focus owner keeps the old unresolved-app routing.
+    static void unnamedWaylandChromeOmnibox(Instance &instance) {
+        SKeyEngine engine(&instance, false);
+        engine.a11yMonitor_ = std::make_unique<A11yMonitor>();
+        auto &monitor = *engine.a11yMonitor_;
+        int ready[2];
+        check(pipe(ready) == 0, "unnamed omnibox fixture pipe");
+        const pid_t chrome = fork();
+        if (chrome == 0) {
+            prctl(PR_SET_NAME, "chrome");
+            char c = 1;
+            (void)!write(ready[1], &c, 1);
+            pause();
+            _exit(0);
+        }
+        char c = 0;
+        check(chrome > 0 && read(ready[0], &c, 1) == 1, "start unnamed Chrome fixture");
+        close(ready[0]);
+        close(ready[1]);
+        FocusGroup group("wayland:test", instance.inputContextManager());
+        TestInput input(instance.inputContextManager(), "");
+        input.frontendName = "wayland_v2";
+        input.setFocusGroup(&group);
+        input.setCapabilityFlags(CapabilityFlags(0x1072));
+        auto &state = *input.propertyFor(&engine.factory_);
+        state.cachedProgram_ = "";
+        const auto focus = [&](pid_t pid) {
+            monitor.focusBus_ = ":1.36";
+            monitor.focusPath_ = "/omnibox/" + std::to_string(pid);
+            monitor.focusProcessId_ = pid;
+            monitor.focusRole_ = 79;
+            monitor.browserUIFocused_ = true;
+            monitor.focusInWebDoc_ = false;
+            monitor.focusSnapshotUsec_ = now(CLOCK_MONOTONIC);
+            state.modeCacheValid_ = false;
+        };
+        using Kind = SKeyState::UnnamedUrlBrowser;
+        Kind running = Kind::Unknown;
+        // Cinnamon only: the same unnamed Url field elsewhere keeps its routing.
+        for (const char *other : {"", "GNOME", "KDE", "sway"}) {
+            setenv("XDG_CURRENT_DESKTOP", other, 1);
+            state.modeCacheValid_ = false;
+            check(state.unnamedUrlBrowser() == Kind::None,
+                  "unnamed Url field outside Cinnamon is left to existing routing");
+        }
+        setenv("XDG_CURRENT_DESKTOP", "X-Cinnamon", 1);
+        input.frontendName = "wayland";
+        check(state.unnamedUrlBrowser() == Kind::None,
+              "Cinnamon: only its input-method-v2 frontend has unnamed apps");
+        input.frontendName = "wayland_v2";
+        state.runningBrowsersTest_ = [&] { return running; };
+        const auto refocus = [&] { state.runningBrowsersScanned_ = false; state.modeCacheValid_ = false; };
+        engine.config_.outputMode.setValue(SKeyOutputMode::Auto);
+        engine.config_.chromiumAddressBarMode.setValue(SKeyChromiumAddressBarMode::Auto);
+        focus(chrome);
+        check(state.inChromiumAddressBar(), "unnamed Wayland: Url + Chrome focus owner is the omnibox");
+        check(state.effectiveMode() == SKeyOutputMode::Uinput && state.selectTransportActive(),
+              "unnamed Wayland Chrome omnibox: Auto picks the Select transport");
+        input.setCapabilityFlags(CapabilityFlags(0x72));
+        refocus();
+        check(!state.addressBarModesAvailable() && !state.selectTransportActive(),
+              "unnamed Wayland: a page field without Url keeps page routing");
+        input.setCapabilityFlags(CapabilityFlags(0x1072));
+        // Chrome just started: a11y still off, the focus owner is the app
+        // used before (the test binary).  The Url cap alone decides.
+        for (bool monitorPresent : {true, false}) {
+            if (monitorPresent) focus(getpid());
+            else engine.a11yMonitor_.reset();
+            running = Kind::Chromium;
+            refocus();
+            check(state.inChromiumAddressBar() && state.selectTransportActive() &&
+                      state.effectiveMode() == SKeyOutputMode::Uinput,
+                  "unnamed Wayland without a11y: Url + running Chrome is the omnibox (Select)");
+            running = Kind::Gecko;
+            refocus();
+            check(!state.inChromiumAddressBar() && state.inFirefoxAddressBar() &&
+                      state.selectTransportActive(),
+                  "unnamed Wayland without a11y: Url + running Firefox is its URL bar");
+            running = Kind::Unknown;
+            refocus();
+            check(!state.inChromiumAddressBar() && !state.inFirefoxAddressBar() &&
+                      state.addressBarModesAvailable() && state.selectTransportActive(),
+                  "unnamed Wayland without a11y: Url with both browsers still gets Select");
+        }
+        input.setCapabilityFlags(CapabilityFlags(0x72));
+        refocus();
+        check(!state.addressBarModesAvailable(), "unnamed Wayland without a11y: no Url, no address bar");
+        TestInput named(instance.inputContextManager(), "telegram-desktop");
+        named.frontendName = "wayland_v2";
+        named.setFocusGroup(&group);
+        named.setCapabilityFlags(CapabilityFlags(0x1072));
+        auto &namedState = *named.propertyFor(&engine.factory_);
+        namedState.cachedProgram_ = "telegram-desktop";
+        check(!namedState.addressBarModesAvailable(), "a named non-browser with Url is not an address bar");
+        kill(chrome, SIGKILL);
+        waitpid(chrome, nullptr, 0);
+        unsetenv("XDG_CURRENT_DESKTOP");
+        std::cout << "Unnamed Wayland Chrome omnibox: checks passed\n";
+    }
+
+    // KWin repeats a held key itself and drops a REPEATED key whose press
+    // it never saw: once Backspace consumed the composing word, the repeats
+    // skey left to the app never deleted the line break (Telegram, KDE
+    // Wayland, 2026-12-27).
+    // frontend: "wayland" (input-method-v1, the KWin repro), or an im-module
+    // / other compositor frontend whose passed-through repeats already work.
+    static void heldBackspaceRepeat(Instance &instance, bool waylandDisplay,
+                                    const std::string &frontend) {
+        const bool wayland = waylandDisplay && frontend == "wayland";
+        SKeyEngine engine(&instance, false);
+        FocusGroup group(waylandDisplay ? "wayland:test" : "x11:test", instance.inputContextManager());
+        TestInput input(instance.inputContextManager(), "telegram-desktop");
+        input.frontendName = frontend;
+        input.setFocusGroup(&group);
+        input.setCapabilityFlags(CapabilityFlag::SurroundingText);
+        auto &state = *input.propertyFor(&engine.factory_);
+        state.cachedProgram_ = "telegram-desktop";
+        state.cachedIsChromium_ = state.cachedIsGeckoApp_ = state.cachedIsTerminalApp_ = 0;
+        state.cachedMode_ = SKeyOutputMode::SurroundingText;
+        state.modeCacheValid_ = true;
+        const Key repeat(FcitxKey_BackSpace, KeyStates(KeyState::Repeat));
+        // Hold Backspace over the composing "b", then into the line break.
+        state.viet_.setRawInput("b");
+        state.committedLen_ = 1;
+        input.surroundingText().setText("b", 1, 1);
+        KeyEvent press(&input, Key(FcitxKey_BackSpace));
+        state.keyEvent(press);
+        check(press.accepted() && state.viet_.getRawInput().empty(),
+              "held Backspace: the press deletes the composing word");
+        input.surroundingText().setText("", 0, 0);
+        input.forwarded.clear();
+        KeyEvent held(&input, repeat);
+        state.keyEvent(held);
+        if (wayland) {
+            check(held.accepted() && input.forwarded.size() == 1 &&
+                      input.forwarded[0].key.check(FcitxKey_BackSpace) && !input.forwarded[0].release,
+                  "held Backspace: a repeat after a consumed press reaches the app as a full key");
+        } else if (!waylandDisplay) {
+            check(input.forwarded.size() == 1,
+                  "held Backspace: X11 keeps its own single forwarded Backspace");
+        } else {
+            check(!held.accepted() && input.forwarded.empty(),
+                  "held Backspace: other Wayland frontends leave the repeat to the app");
+        }
+        KeyEvent release(&input, Key(FcitxKey_BackSpace), true);
+        state.keyEvent(release);
+        // A press the app received keeps its own repeats.
+        input.forwarded.clear();
+        KeyEvent idle(&input, Key(FcitxKey_BackSpace));
+        state.keyEvent(idle);
+        KeyEvent idleHeld(&input, repeat);
+        state.keyEvent(idleHeld);
+        if (wayland) {
+            check(!idle.accepted() && !idleHeld.accepted() && input.forwarded.empty(),
+                  "held Backspace: repeats of a delivered press pass through untouched");
+        }
+        state.resetForCellChange();
+    }
+
+    // Telegram (KDE Wayland) never reported a Ctrl+A selection over several
+    // lines: anchor == cursor, and the native one-char delete only collapsed
+    // it.  A keyboard selection hands the next idle Backspace to the app.
+    static void selectionKeyBackspace(Instance &instance, const Key &selector, bool expectPass) {
+        SKeyEngine engine(&instance, false);
+        FocusGroup group("wayland:test", instance.inputContextManager());
+        TestInput input(instance.inputContextManager(), "telegram-desktop");
+        input.frontendName = "wayland";
+        input.setFocusGroup(&group);
+        input.setCapabilityFlags(CapabilityFlag::SurroundingText);
+        auto &state = *input.propertyFor(&engine.factory_);
+        state.cachedProgram_ = "telegram-desktop";
+        state.cachedIsChromium_ = state.cachedIsGeckoApp_ = state.cachedIsTerminalApp_ = 0;
+        state.cachedMode_ = SKeyOutputMode::SurroundingText;
+        state.modeCacheValid_ = true;
+        state.viet_.setRawInput("casc");
+        state.committedLen_ = 3;
+        input.surroundingText().setText("các", 3, 3);
+        KeyEvent select(&input, selector);
+        state.keyEvent(select);
+        KeyEvent release(&input, selector, true);
+        state.keyEvent(release);
+        input.deletions = 0;
+        KeyEvent bs(&input, Key(FcitxKey_BackSpace));
+        state.keyEvent(bs);
+        if (expectPass) {
+            check(!bs.accepted() && input.deletions == 0 && input.forwarded.empty(),
+                  "selection key: the idle Backspace reaches the app as the original key");
+            // Only the next Backspace: a second one follows the usual route.
+            KeyEvent bsRelease(&input, Key(FcitxKey_BackSpace), true);
+            state.keyEvent(bsRelease);
+            input.surroundingText().setText("ab", 2, 2);
+            KeyEvent again(&input, Key(FcitxKey_BackSpace));
+            state.keyEvent(again);
+            check(again.accepted() && input.deletions == 1,
+                  "selection key: later Backspaces use the native delete again");
+        } else {
+            check(bs.accepted() && input.deletions == 1,
+                  "non-selection key: the idle Backspace keeps the native delete");
+        }
+        state.resetForCellChange();
+    }
+
     // GNOME Shell names the relayed app (GnomeFocusWatcher): a named
     // non-browser must never inherit a stale browser a11y verdict (Telegram
     // snap got Select from Chrome's omnibox focus), browsers keep the relay
@@ -5388,6 +5594,16 @@ int main(int argc, char **argv) {
     {
         fcitx::Instance instance(argc, argv);
         fcitx::EnginePerformanceTest::gnomeRelayAddressBar(instance);
+        fcitx::EnginePerformanceTest::unnamedWaylandChromeOmnibox(instance);
+        for (const char *frontend : {"wayland", "wayland_v2", "dbus", "ibus"})
+            fcitx::EnginePerformanceTest::heldBackspaceRepeat(instance, true, frontend);
+        fcitx::EnginePerformanceTest::heldBackspaceRepeat(instance, false, "dbus");
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_a, fcitx::KeyState::Ctrl), true);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_Up, fcitx::KeyState::Shift), true);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(
+            instance, fcitx::Key(FcitxKey_Left, fcitx::KeyStates({fcitx::KeyState::Ctrl, fcitx::KeyState::Shift})), true);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_Left), false);
+        fcitx::EnginePerformanceTest::selectionKeyBackspace(instance, fcitx::Key(FcitxKey_c, fcitx::KeyState::Ctrl), false);
         fcitx::EnginePerformanceTest::gnomeRelayNamedApp(instance);
     }
     {
