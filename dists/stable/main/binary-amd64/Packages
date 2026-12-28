@@ -1,13 +1,13 @@
 Package: fcitx5-skey
-Version: 0.9.6
+Version: 0.9.7
 Architecture: amd64
 Maintainer: Huy
 Depends: fcitx5, systemd, udev, kmod, acl, hicolor-icon-theme, libqt6widgets6, libqt6svg6, libxcb1, libx11-6, libxtst6, libei1, libportal1
-Filename: pool/main/f/fcitx5-skey/fcitx5-skey_0.9.6_amd64.deb
-Size: 2041654
-MD5sum: 4ca0ba90cce910413cdb7436f04c57f6
-SHA1: b136a94645895496b56f3d0462d4beebcb0d20cc
-SHA256: 4b2e49b0abb18fcf5c249f86c8e4e4d555a6fd5f71f09d2e79f04af1d1f14e9d
+Filename: pool/main/f/fcitx5-skey/fcitx5-skey_0.9.7_amd64.deb
+Size: 2078922
+MD5sum: 13ef71b08f6b37dd19d2e467851f9444
+SHA1: 5c0bdaab323abffe0ff744fbef78d10fddcb3818
+SHA256: 02622ce01d1fd08a9888327aab105cbb22c82342ac1b2885ab2477ba61680985
 Section: utils
 Priority: optional
 Description: Vietnamese SKey input method addon for Fcitx5

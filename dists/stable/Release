@@ -1,24 +1,24 @@
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Wed, 02 Dec 2026 03:04:00 +0000
+Date: Mon, 28 Dec 2026 06:15:40 +0000
 Description: Vietnamese SKey input method addon for Fcitx5
 Label: fcitx5-skey
 Origin: fcitx5-skey
 Suite: stable
 MD5Sum:
- 4b9bdfa45b79fc2c4e577497770620bc              205 Release
- 7cc69b14336708a31651f212756f397b              695 main/binary-amd64/Packages
- 768023fb9850c2655f2a30c11f30f492              484 main/binary-amd64/Packages.gz
+ 00601531fb14a239d130772325503740              205 Release
+ da11fb1a3ac661d1cc76952bad701a91              695 main/binary-amd64/Packages
+ 33036ff9467cc1a1e2a83cb221f2a19a              487 main/binary-amd64/Packages.gz
 SHA1:
- f8a50cfc2290bd419a276c6c5c4257ec53f4f1e2              205 Release
- 3a32f835c42bb1c708fed19b5fa5586b84a54ca5              695 main/binary-amd64/Packages
- 4284211c38c12eb0a875e0dd695ce10d1bcd7065              484 main/binary-amd64/Packages.gz
+ dc469eaadec6b0e7439f9a5befee211229d491ba              205 Release
+ 5b4e0368d5921456863d6c2c94b102efc8b37a4b              695 main/binary-amd64/Packages
+ 2a00bc2ea8189c5fd91fbb83d365de8635fb4680              487 main/binary-amd64/Packages.gz
 SHA256:
- 78695d03de9322de318175b3991638f50f6d59da3c54a4e4068c7cb1d31f267e              205 Release
- e6ca94a6f122c5bb86c38d38f9ca35a51bb950ff433f3d714100ca6b76b1e44a              695 main/binary-amd64/Packages
- 3b5c3d2173e432846d28f954dd53a67e4f83ebd023e2abace7a7dc07c361cf76              484 main/binary-amd64/Packages.gz
+ 7c8617d61c798da571037d7b0e30064802a03ac86ad38d9c937e290e0ffd7681              205 Release
+ b81a1b7df562877f5c81b626646a88fa5e16869de47536d4a41d9c07fd5f2f1a              695 main/binary-amd64/Packages
+ 658b1973eb6ab8ee39cd51ab3eff70a82b3cde9039dc655bc79e3f881f2c1f02              487 main/binary-amd64/Packages.gz
 SHA512:
- 1725a9dd94d31baf5f3394e72632bc6c7673f6a3f60771fa3bfc35579625d96c8d6a8128e8713dc5278029669bbca1fb32eb6cc4da829169f91cf5e46f92e0b0              205 Release
- d2ac6dcd8870ae7c9ac4302992e7bd260ff1b42c60292cbaea959158b72fc9a0b6ff58d685b4ce874f146ae94a629b5457da1ea095294af14553af379a353b45              695 main/binary-amd64/Packages
- 2dc2da3f63c763e3724dff1aaa863314aac1a80806a8e8331a9eeb0092a21161c94b5c84f554cd945e92b6cf6de78adee6cbbc07a46ca2cd24a0530d23fff2b3              484 main/binary-amd64/Packages.gz
+ 284a3af4bda02ef90caf29bb5e094aa50e1425bd69e23afcad11b1b0f24de50a85b376ba215ba7b8b6b0d11e5fe9e82bd3135fb16bdb416e1b8af681e461079e              205 Release
+ 61e1ba1aa3b0a8a7decf6f17461b99c98b6ba970d38752502fed14dd2e7a787a7765784aa00ff9500d2484486a7ba38390405228e5625ba2d0bd23da42b8a76e              695 main/binary-amd64/Packages
+ c6ea32c4dc0f50bf77d806b32d7dcd1858e48f16eabe52cbee02e703e07006bee2f580b37e4884430bf56e3c1d68edeef60e342d524016b4a2a20336570f6f5c              487 main/binary-amd64/Packages.gz
